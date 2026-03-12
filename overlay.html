@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>RT Subtitle Overlay</title>
+  <style>
+    :root {
+      --font-size-orig: 18px;
+      --font-size-trans: 26px;
+      --max-items: 4;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: transparent;
+      font-family: 'Helvetica Neue', Arial,
+                   'Hiragino Kaku Gothic ProN', 'Hiragino Sans',
+                   Meiryo, sans-serif;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      height: 100vh;
+      padding: 16px 24px;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* --- 接続ステータスバッジ --- */
+    #status {
+      position: fixed;
+      top: 10px;
+      right: 14px;
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 10px;
+      background: rgba(0,0,0,0.5);
+      color: #aaa;
+      transition: color 0.4s, background 0.4s;
+    }
+    #status.connected { color: #4cff72; }
+    #status.error     { color: #ff5555; }
+
+    /* --- 字幕エリア --- */
+    #captions {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .item {
+      animation: slideUp 0.25s ease-out;
+    }
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* テキストに縁取りシャドウ（映像上で可読性UP） */
+    .shadow {
+      text-shadow:
+         1px  1px 3px #000,
+        -1px -1px 3px #000,
+         1px -1px 3px #000,
+        -1px  1px 3px #000;
+    }
+
+    .original {
+      font-size: var(--font-size-orig);
+      color: #d0d0d0;
+    }
+    .translated {
+      font-size: var(--font-size-trans);
+      color: #ffee55;
+      font-weight: bold;
+    }
+
+    /* 古い字幕をフェードアウト */
+    .item.old { opacity: 0.35; }
+    .item.older { opacity: 0.1; }
+  </style>
+</head>
+<body>
+
+<div id="status">connecting…</div>
+<div id="captions"></div>
+
+<script>
+  const WS_URL = 'ws://127.0.0.1:8765/ws';
+  const MAX_ITEMS = 4;
+  const RECONNECT_MS = 3000;
+
+  const statusEl = document.getElementById('status');
+  const captionsEl = document.getElementById('captions');
+
+  function connect() {
+    const ws = new WebSocket(WS_URL);
+
+    ws.onopen = () => {
+      statusEl.textContent = '● connected';
+      statusEl.className = 'connected';
+    };
+
+    ws.onclose = () => {
+      statusEl.textContent = '○ disconnected';
+      statusEl.className = '';
+      setTimeout(connect, RECONNECT_MS); // 自動再接続
+    };
+
+    ws.onerror = () => {
+      statusEl.textContent = '✕ error';
+      statusEl.className = 'error';
+    };
+
+    ws.onmessage = (ev) => {
+      const data = JSON.parse(ev.data);
+      addCaption(data.original || '', data.translated || '');
+    };
+  }
+
+  function addCaption(original, translated) {
+    const item = document.createElement('div');
+    item.className = 'item';
+
+    if (original) {
+      const o = document.createElement('div');
+      o.className = 'original shadow';
+      o.textContent = original;
+      item.appendChild(o);
+    }
+
+    if (translated) {
+      const t = document.createElement('div');
+      t.className = 'translated shadow';
+      t.textContent = translated;
+      item.appendChild(t);
+    }
+
+    captionsEl.appendChild(item);
+
+    // 古い字幕をフェードさせて最大件数を超えたら削除
+    const items = captionsEl.children;
+    const len = items.length;
+    for (let i = 0; i < len; i++) {
+      const age = len - 1 - i;
+      items[i].className = age === 0 ? 'item'
+                         : age === 1 ? 'item old'
+                         : 'item older';
+    }
+    while (captionsEl.children.length > MAX_ITEMS) {
+      captionsEl.removeChild(captionsEl.firstChild);
+    }
+  }
+
+  connect();
+</script>
+</body>
+</html>
